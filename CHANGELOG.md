@@ -2,6 +2,10 @@
 
 ## Next
 
+- Prepare `@orcestr/auth-forms` 0.5.4.
+- Support Orcestr UI 1.x while preserving the existing 0.7 and 0.8 peer ranges.
+- Build and test the frontend workspace with UI 1.0.0.
+
 - Support Orcestr UI 0.8 in auth forms and validate the workspace against UI 0.8.3.
 - Prepare `@orcestr/auth-forms` 0.5.3 with the corrected peer range.
 
