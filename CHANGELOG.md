@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.0 - Unreleased
+
+- Align the Python package and the four npm packages at 1.0.0. Auth forms use Orcestr UI 1.
+- Scope consent to the current sign-in attempt or a verified account. Document selection
+  tracks the exact revision, including language and content hash when provided.
+- Keep authentication forms stable while methods load, prevent overlapping OAuth attempts,
+  and handle provider cancellation and browser storage errors.
+- Share the current user query across consumers and keep the authentication context stable.
+
 ## Next
 
 - Prepare `@orcestr/auth-forms` 0.5.4.

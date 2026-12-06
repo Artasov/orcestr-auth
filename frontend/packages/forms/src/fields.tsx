@@ -1,5 +1,5 @@
-import { Alert, Flex, Text, TextField } from "@orcestr/ui";
-import type { ChangeEventHandler, ReactNode } from "react";
+import { Alert, Field, Link, TextField } from "@orcestr/ui";
+import type { ChangeEventHandler, ComponentType, ReactNode } from "react";
 
 import { resolveAuthErrorMessage, useAuthMessages } from "./i18n.js";
 
@@ -10,14 +10,15 @@ export function AuthField({
   label: string;
   children: ReactNode;
 }) {
-  return (
-    <Flex col g="1">
-      <Text as="label" fs={14} fw="medium">
-        {label}
-      </Text>
-      {children}
-    </Flex>
-  );
+  return <Field label={label}>{children}</Field>;
+}
+
+export type AuthNavigationLinkProps = { href: string; children: ReactNode };
+export type AuthNavigationLinkComponent =
+  ComponentType<AuthNavigationLinkProps>;
+
+export function AuthNavigationLink(props: AuthNavigationLinkProps) {
+  return <Link fs={14} {...props} />;
 }
 
 export function AuthTextField(props: {

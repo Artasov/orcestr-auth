@@ -12,6 +12,9 @@ export type AuthMessages = {
     password: string;
     error: string;
     backToLogin: string;
+    sentTo: string;
+    changeEmail: string;
+    noMethods: string;
     loadingMethods: string;
     retry: string;
   };
@@ -44,6 +47,7 @@ export type AuthMessages = {
     submitting: string;
     resend: string;
     resending: string;
+    sent: string;
   };
   change: {
     currentPassword: string;
@@ -55,6 +59,7 @@ export type AuthMessages = {
   };
   oauth: {
     signInWith: string;
+    startFailed: string;
     providers: Record<"github" | "google" | "yandex", string>;
   };
   legal: {
@@ -76,6 +81,9 @@ export type AuthMessageOverrides = {
 export const authMessages: Record<AuthLocale, AuthMessages> = {
   en: {
     common: {
+      sentTo: "Code sent to {email}.",
+      changeEmail: "Change email address",
+      noMethods: "No sign-in method is available.",
       email: "Email",
       password: "Password",
       error: "Unable to complete the request.",
@@ -114,6 +122,7 @@ export const authMessages: Record<AuthLocale, AuthMessages> = {
       code: "Confirmation code",
       submit: "Confirm email",
       submitting: "Confirming...",
+      sent: "Confirmation code sent.",
       resend: "Send code again",
       resending: "Sending...",
     },
@@ -126,6 +135,7 @@ export const authMessages: Record<AuthLocale, AuthMessages> = {
       mismatch: "Passwords do not match.",
     },
     oauth: {
+      startFailed: "Could not start sign-in. Try the provider again.",
       signInWith: "Sign in with {provider}",
       providers: { github: "GitHub", google: "Google", yandex: "Yandex" },
     },
@@ -199,6 +209,9 @@ export const authMessages: Record<AuthLocale, AuthMessages> = {
   },
   ru: {
     common: {
+      sentTo: "Код отправлен на {email}.",
+      changeEmail: "Изменить адрес почты",
+      noMethods: "Нет доступных способов входа.",
       email: "Email",
       password: "Пароль",
       error: "Не удалось выполнить запрос.",
@@ -237,6 +250,7 @@ export const authMessages: Record<AuthLocale, AuthMessages> = {
       code: "Код подтверждения",
       submit: "Подтвердить email",
       submitting: "Проверяем...",
+      sent: "Код подтверждения отправлен.",
       resend: "Отправить код ещё раз",
       resending: "Отправляем...",
     },
@@ -249,6 +263,8 @@ export const authMessages: Record<AuthLocale, AuthMessages> = {
       mismatch: "Пароли не совпадают.",
     },
     oauth: {
+      startFailed:
+        "Не удалось начать вход. Попробуйте выбрать провайдера ещё раз.",
       signInWith: "Войти через {provider}",
       providers: { github: "GitHub", google: "Google", yandex: "Яндекс" },
     },

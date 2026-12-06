@@ -5,6 +5,9 @@ import {
   AuthClient,
   AuthSessionManager,
   authPathWithNext,
+  buildOAuthAuthorizeUrl,
+  consumeOAuthCodeVerifier,
+  consumeOAuthState,
   isOAuthProvider,
   safeRedirectPath,
 } from "../packages/core/dist/index.js";
@@ -51,6 +54,27 @@ test("the bundled oauth provider set is GitHub, Google and Yandex", () => {
   assert.equal(isOAuthProvider("google"), true);
   assert.equal(isOAuthProvider("yandex"), true);
   assert.equal(isOAuthProvider("vk"), false);
+});
+
+test("a stale callback cannot consume the current OAuth attempt", async (t) => {
+  const values = new Map();
+  Object.defineProperty(globalThis, "window", { configurable: true, value: {
+    location: { origin: "https://app.test" },
+    sessionStorage: {
+      setItem: (key, value) => values.set(key, value),
+      getItem: (key) => values.get(key) ?? null,
+      removeItem: (key) => values.delete(key),
+    },
+  } });
+  t.after(() => { delete globalThis.window; });
+  const target = "/invite?token=sample";
+  const url = await buildOAuthAuthorizeUrl({provider: "google", clientId: "test", next: target});
+  const state = new URL(url).searchParams.get("state");
+  assert.ok(state);
+  assert.equal(consumeOAuthState("google", "previous-attempt"), null);
+  assert.equal(consumeOAuthState("google", state).returnTo, target);
+  assert.ok(consumeOAuthCodeVerifier("google"));
+  assert.equal(consumeOAuthState("google", state), null);
 });
 
 test("authenticated requests refresh once and retry after an expired access cookie", async () => {

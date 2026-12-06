@@ -38,7 +38,7 @@ export function createOAuthState(
     createdAt: Date.now(),
     callbackPayload,
   };
-  sessionStorage.setItem(
+  window.sessionStorage.setItem(
     `orcestr_auth_state_${provider}`,
     JSON.stringify(stored),
   );
@@ -47,34 +47,39 @@ export function createOAuthState(
 
 export function consumeOAuthState(
   provider: OAuthProvider,
+  expectedState?: string,
 ): StoredOAuthState | null {
   if (typeof window === "undefined") return null;
   const key = `orcestr_auth_state_${provider}`;
-  const raw = sessionStorage.getItem(key);
-  sessionStorage.removeItem(key);
+  const raw = window.sessionStorage.getItem(key);
   if (!raw) return null;
+  let parsed: Partial<StoredOAuthState> | null;
   try {
-    const parsed = JSON.parse(raw) as Partial<StoredOAuthState>;
-    if (
-      typeof parsed.state !== "string" ||
-      typeof parsed.returnTo !== "string" ||
-      typeof parsed.createdAt !== "number" ||
-      Date.now() - parsed.createdAt > STATE_TTL_MS
-    ) {
-      return null;
-    }
-    return {
-      state: parsed.state,
-      returnTo: safeRedirectPath(parsed.returnTo),
-      createdAt: parsed.createdAt,
-      callbackPayload:
-        parsed.callbackPayload && typeof parsed.callbackPayload === "object"
-          ? parsed.callbackPayload
-          : undefined,
-    };
+    parsed = JSON.parse(raw);
   } catch {
+    parsed = null;
+  }
+  if (
+    !parsed ||
+    typeof parsed.state !== "string" ||
+    typeof parsed.returnTo !== "string" ||
+    typeof parsed.createdAt !== "number" ||
+    Date.now() - parsed.createdAt > STATE_TTL_MS
+  ) {
+    window.sessionStorage.removeItem(key);
     return null;
   }
+  if (expectedState !== undefined && parsed.state !== expectedState) return null;
+  window.sessionStorage.removeItem(key);
+  return {
+    state: parsed.state,
+    returnTo: safeRedirectPath(parsed.returnTo),
+    createdAt: parsed.createdAt,
+    callbackPayload:
+      parsed.callbackPayload && typeof parsed.callbackPayload === "object"
+        ? parsed.callbackPayload
+        : undefined,
+  };
 }
 
 export function consumeOAuthCodeVerifier(
@@ -82,8 +87,8 @@ export function consumeOAuthCodeVerifier(
 ): string | null {
   if (typeof window === "undefined") return null;
   const key = `orcestr_auth_verifier_${provider}`;
-  const value = sessionStorage.getItem(key);
-  sessionStorage.removeItem(key);
+  const value = window.sessionStorage.getItem(key);
+  window.sessionStorage.removeItem(key);
   return value;
 }
 
@@ -100,7 +105,7 @@ export async function buildOAuthAuthorizeUrl(options: {
   if (!redirectUri) throw new Error("oauth_redirect_uri_missing");
   const state = createOAuthState(provider, next, options.callbackPayload);
   const verifier = randomBase64Url(48);
-  sessionStorage.setItem(`orcestr_auth_verifier_${provider}`, verifier);
+  window.sessionStorage.setItem(`orcestr_auth_verifier_${provider}`, verifier);
   const challenge = await sha256Base64Url(verifier);
   const params = new URLSearchParams({
     client_id: clientId,

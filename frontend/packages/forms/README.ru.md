@@ -96,10 +96,10 @@ import { LoginForm, type OAuthProviderButtonProps } from "@orcestr/auth-forms";
 import { IconButton, Tooltip } from "@orcestr/ui";
 import { FcGoogle } from "react-icons/fc";
 
-function GoogleButton({ label, onClick }: OAuthProviderButtonProps) {
+function GoogleButton({ label, onClick, disabled, loading }: OAuthProviderButtonProps) {
   return (
     <Tooltip content={label}>
-      <IconButton type="button" aria-label={label} onClick={onClick} round>
+      <IconButton type="button" aria-label={label} onClick={onClick} disabled={disabled} loading={loading} round>
         <FcGoogle />
       </IconButton>
     </Tooltip>
@@ -161,17 +161,19 @@ legal-действия:
 <LoginForm
   legalConsent={{
     selectAllOnFirstDocumentCheck: true,
-    storage: { key: "my-product:auth-legal-consent" },
     documents: legalDocuments.map((document) => ({
       id: document.slug,
       title: document.title,
       version: document.version,
+      language: document.language,
+      contentHash: document.content_hash,
       href: `/legal/${document.slug}`,
       required: document.required,
       acceptance: {
         document_slug: document.slug,
         version: document.version,
         language: document.language,
+        content_hash: document.content_hash,
       },
     })),
   }}
@@ -185,15 +187,9 @@ legal-действия:
 списком: при установке выбираются все документы, при снятии очищается весь выбор. Если каждое
 согласие должно устанавливаться независимо, параметр указывать не нужно.
 
-Принятые пары `id` и `version` по умолчанию сохраняются в `localStorage` браузера. Если версии всех
-текущих обязательных документов уже сохранены, модальное окно не показывается, но актуальные
-документы всё равно добавляются в payload входа, регистрации или OAuth. Новый обязательный
-документ или новая версия обязательного документа снова откроют окно; ещё актуальные ранее
-выбранные пункты будут восстановлены. Изменение необязательного документа само по себе не требует
-повторного подтверждения.
+В открытом диалоге отметка привязана к конкретной редакции по полям `id`, `version`, `language` и `contentHash`.
+При изменении текста отметьте обновлённую редакцию повторно. После отмены выбор сбрасывается, а `onCancel` позволяет приложению вернуться к выбору способа входа.
 
-Для разделения нескольких политик на одном origin задайте
-`storage: { key: "your-product:legal-consent" }`. `storage: false` полностью отключает сохранение.
-Ключ по умолчанию — `@orcestr/auth-forms:legal-consent`. Запись в браузере нужна только для удобства
-пользователя: она не является серверным аудитом или границей безопасности. Backend должен
-по-прежнему проверять и сохранять версии документов из отправленного payload.
+Для входа по паролю можно передать `requestConsentOnError(error)`. При таком режиме форма сначала отправляет введённые данные с пустым списком документов. Если сервер после проверки пароля сообщает, что этому пользователю требуется согласие, предикат должен вернуть `true`. Форма откроет диалог и повторит эту попытку с подтверждёнными редакциями. Для восстановления известных согласий передавайте `legalConsent.acceptedDocuments` только для текущего пользователя или текущей попытки. Сервер проверяет редакции при обработке запроса.
+
+Для клиентской навигации передайте в `LoginForm` и `RegisterForm` свой `linkComponent` с параметрами `href` и `children`.

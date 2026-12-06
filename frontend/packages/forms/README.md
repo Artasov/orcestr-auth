@@ -95,10 +95,10 @@ import { LoginForm, type OAuthProviderButtonProps } from "@orcestr/auth-forms";
 import { IconButton, Tooltip } from "@orcestr/ui";
 import { FcGoogle } from "react-icons/fc";
 
-function GoogleButton({ label, onClick }: OAuthProviderButtonProps) {
+function GoogleButton({ label, onClick, disabled, loading }: OAuthProviderButtonProps) {
   return (
     <Tooltip content={label}>
-      <IconButton type="button" aria-label={label} onClick={onClick} round>
+      <IconButton type="button" aria-label={label} onClick={onClick} disabled={disabled} loading={loading} round>
         <FcGoogle />
       </IconButton>
     </Tooltip>
@@ -160,17 +160,19 @@ through the OAuth callback state.
 <LoginForm
   legalConsent={{
     selectAllOnFirstDocumentCheck: true,
-    storage: { key: "my-product:auth-legal-consent" },
     documents: legalDocuments.map((document) => ({
       id: document.slug,
       title: document.title,
       version: document.version,
+      language: document.language,
+      contentHash: document.content_hash,
       href: `/legal/${document.slug}`,
       required: document.required,
       acceptance: {
         document_slug: document.slug,
         version: document.version,
         language: document.language,
+        content_hash: document.content_hash,
       },
     })),
   }}
@@ -184,14 +186,8 @@ a different acceptance contract. Any number of required or optional legal docume
 select-all control: checking it selects every document and clearing it clears the selection. Leave
 the option unset when each consent must be chosen independently.
 
-Accepted `id` and `version` pairs are cached in the browser's `localStorage` by default. When every
-current required document has a matching cached version, the modal is skipped and the current
-documents are still included in the login, registration or OAuth payload. A new required document
-or a changed required version opens the modal again; matching prior selections are restored.
-Optional-document changes do not force the gate to reopen.
+An open dialog tracks the exact revision using `id`, `version`, `language` and `contentHash`. Changing one of those values requires a fresh check for that document. Cancelling discards the selection and calls `onCancel` so the host can return to sign-in method selection.
 
-Use `storage: { key: "your-product:legal-consent" }` to isolate multiple policies on one origin, or
-`storage: false` to disable browser persistence. The default key is
-`@orcestr/auth-forms:legal-consent`. The cache is a user-experience optimization, not a legal audit
-record or security boundary: the backend must continue to validate and persist accepted document
-versions from the submitted payload.
+For password sign-in, supply `requestConsentOnError(error)` to check the server first. The form submits the credentials with an empty document list. Return `true` only for the server's missing-consent response after it has verified the credentials. The form opens the dialog and retries that attempt with the accepted revisions. Supply `legalConsent.acceptedDocuments` only for the current account or attempt. The server validates the submitted revisions.
+
+For client-side navigation, pass a `linkComponent` accepting `href` and `children` to `LoginForm` and `RegisterForm`.
