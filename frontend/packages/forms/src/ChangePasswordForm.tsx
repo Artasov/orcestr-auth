@@ -18,11 +18,16 @@ export function ChangePasswordForm({
   const [newPassword, setNewPassword] = useState("");
   const [repeatPassword, setRepeatPassword] = useState("");
   const mismatch = Boolean(repeatPassword && newPassword !== repeatPassword);
+  const ready =
+    !pending &&
+    !!currentPassword &&
+    newPassword.length >= 8 &&
+    newPassword === repeatPassword;
   return (
     <form
       onSubmit={(event) => {
         event.preventDefault();
-        if (!mismatch) submit({ currentPassword, newPassword });
+        if (ready) submit({ currentPassword, newPassword });
       }}
     >
       <Flex col g="3">
@@ -55,11 +60,7 @@ export function ChangePasswordForm({
             {copy.mismatch}
           </Text>
         ) : null}
-        <Button
-          type="submit"
-          size={3}
-          disabled={pending || mismatch || newPassword.length < 8}
-        >
+        <Button type="submit" size={3} disabled={!ready}>
           {pending ? copy.submitting : copy.submit}
         </Button>
       </Flex>

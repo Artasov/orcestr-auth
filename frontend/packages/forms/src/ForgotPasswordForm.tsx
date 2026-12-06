@@ -8,18 +8,23 @@ import { AuthField, AuthFormError, AuthTextField } from "./fields.js";
 import { useAuthMessages } from "./i18n.js";
 
 export function ForgotPasswordForm({
+  initialEmail = "",
   onCodeRequested,
 }: {
+  initialEmail?: string;
   onCodeRequested?: (email: string) => void;
 }) {
   const copy = useAuthMessages();
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(initialEmail);
   const mutation = usePasswordResetRequest();
   return (
     <form
       onSubmit={(event) => {
         event.preventDefault();
-        mutation.mutate(email, { onSuccess: () => onCodeRequested?.(email) });
+        if (!email.trim() || mutation.isPending) return;
+        mutation.mutate(email.trim(), {
+          onSuccess: () => onCodeRequested?.(email.trim()),
+        });
       }}
     >
       <Flex col g="3">

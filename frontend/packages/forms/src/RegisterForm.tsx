@@ -2,18 +2,25 @@
 
 import type { AuthMethods, AuthUser } from "@orcestr/auth-core";
 import { useRegister } from "@orcestr/auth-react";
-import { Button, Flex, Link } from "@orcestr/ui";
-import { useState, type ReactNode } from "react";
+import { Button, Flex } from "@orcestr/ui";
+import { useRef, useState, type ReactNode } from "react";
 
-import { AuthField, AuthFormError, AuthTextField } from "./fields.js";
+import {
+  AuthField,
+  AuthFormError,
+  AuthTextField,
+  AuthNavigationLink,
+  type AuthNavigationLinkComponent,
+} from "./fields.js";
 import { useAuthMessages } from "./i18n.js";
 import {
   buildAuthLegalPayload,
   type AuthLegalConsentOptions,
   useAuthLegalConsent,
 } from "./LegalConsent.js";
-import { OAuthButtons, type OAuthButtonsOptions } from "./OAuthButtons.js";
-import { AuthMethodsStatus, type AuthMethodsStatusProps } from "./AuthMethodsStatus.js";
+import { type OAuthButtonsOptions } from "./OAuthButtons.js";
+import { AuthMethodActions } from "./AuthMethodActions.js";
+import { type AuthMethodsStatusProps } from "./AuthMethodsStatus.js";
 
 export function RegisterForm<TUser extends AuthUser = AuthUser>({
   loginHref,
@@ -24,6 +31,7 @@ export function RegisterForm<TUser extends AuthUser = AuthUser>({
   methodsPending,
   methodsError,
   onRetryMethods,
+  linkComponent: NavigationLink = AuthNavigationLink,
   next = "/overview",
   disabled = false,
   oauthButtons,
@@ -33,6 +41,7 @@ export function RegisterForm<TUser extends AuthUser = AuthUser>({
   extraPayload?: Record<string, unknown> | (() => Record<string, unknown>);
   legalContent?: ReactNode;
   onSuccess?: (user: TUser) => void;
+  linkComponent?: AuthNavigationLinkComponent;
   methods?: AuthMethods;
   next?: string;
   disabled?: boolean;
@@ -47,31 +56,42 @@ export function RegisterForm<TUser extends AuthUser = AuthUser>({
   const [lastName, setLastName] = useState("");
   const mutation = useRegister<TUser>();
   const legal = useAuthLegalConsent(legalConsent);
+  const [oauthBusy, setOAuthBusy] = useState(false);
+  const submitting = useRef(false);
+  const passwordUnavailable = methods?.email_password_allowed === false;
+  const blocked = disabled || methodsPending === true || Boolean(methodsError);
+  const ready =
+    !blocked &&
+    !passwordUnavailable &&
+    !oauthBusy &&
+    !mutation.isPending &&
+    Boolean(email.trim() && password.length >= 8);
   const oauthPlacement = oauthButtons?.placement ?? "before-fields";
   const oauthBlock = (
-    <OAuthButtons
-      providers={methods?.allowed_oauth_providers ?? []}
-      clientIds={methods?.oauth_client_ids ?? {}}
+    <AuthMethodActions
+      methods={methods}
       next={next}
-      disabled={disabled || methodsPending || Boolean(methodsError)}
-      {...oauthButtons}
-      onAuthorize={({ authorize }) =>
-        legal.request((acceptedDocuments) =>
-          authorize(buildAuthLegalPayload(legalConsent, acceptedDocuments)),
-        )
-      }
+      options={oauthButtons}
+      methodsPending={methodsPending}
+      methodsError={methodsError}
+      onRetryMethods={onRetryMethods}
+      disabled={blocked || mutation.isPending}
+      onBusyChange={setOAuthBusy}
+      legalConsent={legalConsent}
+      request={legal.request}
     />
   );
   return (
     <form
-      onSubmit={(event) => {
+      onSubmit={async (event) => {
         event.preventDefault();
-        if (disabled || methodsPending || methodsError || methods?.email_password_allowed === false) return;
-        const extension =
-          typeof extraPayload === "function" ? extraPayload() : extraPayload;
-        legal.request((acceptedDocuments) => {
-          mutation.mutate(
-            {
+        if (!ready || submitting.current) return;
+        submitting.current = true;
+        try {
+          const extension =
+            typeof extraPayload === "function" ? extraPayload() : extraPayload;
+          await legal.request(async (acceptedDocuments) => {
+            const result = await mutation.mutateAsync({
               username: username || undefined,
               email,
               password,
@@ -79,18 +99,22 @@ export function RegisterForm<TUser extends AuthUser = AuthUser>({
               last_name: lastName || undefined,
               ...extension,
               ...buildAuthLegalPayload(legalConsent, acceptedDocuments),
-            },
-            { onSuccess: ({ user }) => onSuccess?.(user) },
-          );
-        });
+            });
+            onSuccess?.(result.user);
+          });
+        } catch {
+          // useRegister exposes submission errors through mutation.error.
+        } finally {
+          submitting.current = false;
+        }
       }}
     >
       <Flex col g="3">
-        <AuthMethodsStatus methodsPending={methodsPending} methodsError={methodsError} onRetryMethods={onRetryMethods} />
         {oauthPlacement === "before-fields" ? oauthBlock : null}
         <AuthFormError error={mutation.error} fallback={copy.common.error} />
         <AuthField label={copy.register.username}>
           <AuthTextField
+            disabled={passwordUnavailable || mutation.isPending}
             value={username}
             onChange={(e) => setUsername(e.target.value)}
             autoComplete="username"
@@ -98,6 +122,7 @@ export function RegisterForm<TUser extends AuthUser = AuthUser>({
         </AuthField>
         <AuthField label={copy.common.email}>
           <AuthTextField
+            disabled={passwordUnavailable || mutation.isPending}
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             type="email"
@@ -106,6 +131,7 @@ export function RegisterForm<TUser extends AuthUser = AuthUser>({
         </AuthField>
         <AuthField label={copy.register.firstName}>
           <AuthTextField
+            disabled={passwordUnavailable || mutation.isPending}
             value={firstName}
             onChange={(e) => setFirstName(e.target.value)}
             autoComplete="given-name"
@@ -113,6 +139,7 @@ export function RegisterForm<TUser extends AuthUser = AuthUser>({
         </AuthField>
         <AuthField label={copy.register.lastName}>
           <AuthTextField
+            disabled={passwordUnavailable || mutation.isPending}
             value={lastName}
             onChange={(e) => setLastName(e.target.value)}
             autoComplete="family-name"
@@ -120,6 +147,7 @@ export function RegisterForm<TUser extends AuthUser = AuthUser>({
         </AuthField>
         <AuthField label={copy.common.password}>
           <AuthTextField
+            disabled={passwordUnavailable || mutation.isPending}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             type="password"
@@ -127,25 +155,14 @@ export function RegisterForm<TUser extends AuthUser = AuthUser>({
           />
         </AuthField>
         {legalContent}
-        <Button
-          type="submit"
-          size={3}
-          disabled={
-            disabled ||
-            methodsPending || Boolean(methodsError) ||
-            mutation.isPending ||
-            methods?.email_password_allowed === false ||
-            !email ||
-            password.length < 8
-          }
-        >
+        <Button type="submit" size={3} disabled={!ready}>
           {mutation.isPending ? copy.register.submitting : copy.register.submit}
         </Button>
         {oauthPlacement === "after-submit" ? oauthBlock : null}
         {loginHref ? (
-          <Link href={loginHref} fs={14}>
+          <NavigationLink href={loginHref}>
             {copy.register.login}
-          </Link>
+          </NavigationLink>
         ) : null}
         {oauthPlacement === "after-links" ? oauthBlock : null}
       </Flex>

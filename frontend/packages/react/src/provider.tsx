@@ -13,13 +13,8 @@ import {
 } from "@tanstack/react-query";
 import { createContext, useContext, type ReactNode } from "react";
 
-const AUTH_USER_QUERY_KEY = ["orcestr-auth", "current-user"] as const;
-
-type AuthContextValue<TUser extends AuthUser> = {
-  client: AuthClientContract<TUser>;
-};
-
-const AuthContext = createContext<AuthContextValue<AuthUser> | null>(null);
+export const AUTH_USER_QUERY_KEY = ["current-user"] as const;
+const AuthContext = createContext<AuthClientContract<AuthUser> | null>(null);
 
 export function AuthProvider<TUser extends AuthUser>({
   client,
@@ -29,7 +24,7 @@ export function AuthProvider<TUser extends AuthUser>({
   children: ReactNode;
 }) {
   return (
-    <AuthContext.Provider value={{ client } as AuthContextValue<AuthUser>}>
+    <AuthContext.Provider value={client}>
       {children}
     </AuthContext.Provider>
   );
@@ -41,22 +36,25 @@ export function useAuthClient<
 >(): TClient {
   const value = useContext(AuthContext);
   if (!value) throw new Error("AuthProvider is missing.");
-  return value.client as TClient;
+  return value as TClient;
 }
 
-export function useCurrentUser<TUser extends AuthUser = AuthUser>() {
-  const client = useAuthClient<TUser>();
-  return useQuery({
+export function currentUserQueryOptions<TUser extends AuthUser>(client: AuthClientContract<TUser>) {
+  return {
     queryKey: AUTH_USER_QUERY_KEY,
     queryFn: () => client.me(),
     retry: false,
     staleTime: 30_000,
-  });
+  };
+}
+
+export function useCurrentUser<TUser extends AuthUser = AuthUser>() {
+  return useQuery(currentUserQueryOptions(useAuthClient<TUser>()));
 }
 
 export function useLogin<
   TUser extends AuthUser = AuthUser,
->(): UseMutationResult<
+>(options?: { onError?: (error: Error) => void }): UseMutationResult<
   { user: TUser },
   Error,
   {
@@ -68,6 +66,7 @@ export function useLogin<
   const client = useAuthClient<TUser>();
   const queryClient = useQueryClient();
   return useMutation({
+    onError: options?.onError,
     mutationFn: ({ username, password, extraPayload }) =>
       client.login(username, password, extraPayload),
     onSuccess: ({ user }) => {
