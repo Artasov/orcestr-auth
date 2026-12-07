@@ -6,6 +6,7 @@ export type StoredOAuthState = {
   returnTo: string;
   createdAt: number;
   callbackPayload?: Record<string, unknown>;
+  locale?: string;
 };
 
 const STATE_TTL_MS = 10 * 60 * 1000;
@@ -29,6 +30,7 @@ export function createOAuthState(
   provider: OAuthProvider,
   next: string,
   callbackPayload?: Record<string, unknown>,
+  locale?: string,
 ): string {
   assertBrowser();
   const state = randomBase64Url(24);
@@ -37,6 +39,7 @@ export function createOAuthState(
     returnTo: safeRedirectPath(next),
     createdAt: Date.now(),
     callbackPayload,
+    locale,
   };
   window.sessionStorage.setItem(
     `orcestr_auth_state_${provider}`,
@@ -79,6 +82,7 @@ export function consumeOAuthState(
       parsed.callbackPayload && typeof parsed.callbackPayload === "object"
         ? parsed.callbackPayload
         : undefined,
+    ...(typeof parsed.locale === "string" ? { locale: parsed.locale } : {}),
   };
 }
 
@@ -98,12 +102,18 @@ export async function buildOAuthAuthorizeUrl(options: {
   next: string;
   redirectUri?: string;
   callbackPayload?: Record<string, unknown>;
+  locale?: string;
 }): Promise<string> {
   const { provider, clientId, next } = options;
   if (!clientId.trim()) throw new Error("oauth_client_id_missing");
   const redirectUri = options.redirectUri ?? oauthRedirectUri(provider);
   if (!redirectUri) throw new Error("oauth_redirect_uri_missing");
-  const state = createOAuthState(provider, next, options.callbackPayload);
+  const state = createOAuthState(
+    provider,
+    next,
+    options.callbackPayload,
+    options.locale,
+  );
   const verifier = randomBase64Url(48);
   window.sessionStorage.setItem(`orcestr_auth_verifier_${provider}`, verifier);
   const challenge = await sha256Base64Url(verifier);

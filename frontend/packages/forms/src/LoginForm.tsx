@@ -3,7 +3,7 @@
 import type { AuthMethods, AuthUser } from "@orcestr/auth-core";
 import { useLogin } from "@orcestr/auth-react";
 import { Button, Flex } from "@orcestr/ui";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import {
   AuthField,
@@ -23,6 +23,11 @@ import { type OAuthButtonsOptions } from "./OAuthButtons.js";
 import { AuthMethodActions } from "./AuthMethodActions.js";
 import { type AuthMethodsStatusProps } from "./AuthMethodsStatus.js";
 
+type SubmitWithConsent = (
+  documents: readonly AuthLegalDocument[],
+  options: AuthLegalConsentOptions | undefined,
+) => Promise<void>;
+
 export function LoginForm<TUser extends AuthUser = AuthUser>({
   methods,
   methodsPending,
@@ -37,6 +42,8 @@ export function LoginForm<TUser extends AuthUser = AuthUser>({
   requestConsentOnError,
   extraPayload,
   legalConsent,
+  legalConsentReady = true,
+  onConsentRequired,
   disabled = false,
   onSuccess,
 }: {
@@ -50,6 +57,8 @@ export function LoginForm<TUser extends AuthUser = AuthUser>({
   requestConsentOnError?: (error: unknown) => boolean;
   extraPayload?: Record<string, unknown> | (() => Record<string, unknown>);
   legalConsent?: AuthLegalConsentOptions;
+  legalConsentReady?: boolean;
+  onConsentRequired?: () => void;
   disabled?: boolean;
   onSuccess?: (user: TUser) => void;
 } & AuthMethodsStatusProps) {
@@ -60,17 +69,55 @@ export function LoginForm<TUser extends AuthUser = AuthUser>({
     // LoginForm presents ordinary failures inline and handles consent challenges.
     onError: () => {},
   });
-  const legal = useAuthLegalConsent(legalConsent);
+  const {reset: resetLogin} = mutation;
+  const { request: requestConsent, dialog } = useAuthLegalConsent(legalConsent);
   const [oauthBusy, setOAuthBusy] = useState(false);
+  const [waitingForConsent, setWaitingForConsent] = useState(false);
+  const deferredConsent = useRef<SubmitWithConsent | null>(null);
   const submitting = useRef(false);
   const passwordUnavailable = methods?.email_password_allowed === false;
   const blocked = disabled || methodsPending === true || Boolean(methodsError);
+  const canRequestConsent = legalConsentReady && Boolean(legalConsent?.documents.length);
   const ready =
     !blocked &&
     !passwordUnavailable &&
     !oauthBusy &&
+    !waitingForConsent &&
+    (legalConsentReady || Boolean(requestConsentOnError)) &&
     !mutation.isPending &&
     Boolean(username.trim() && password);
+
+  useEffect(() => {
+    const submit = deferredConsent.current;
+    if (!waitingForConsent || !submit || !legalConsentReady || blocked) return;
+    deferredConsent.current = null;
+    if (!canRequestConsent) {
+      setWaitingForConsent(false);
+      return;
+    }
+    resetLogin();
+    void requestConsent((documents) => submit(documents, legalConsent))
+      .catch(() => {
+        // The mutation exposes a failed response in the form.
+      })
+      .finally(() => setWaitingForConsent(false));
+  }, [
+    waitingForConsent,
+    canRequestConsent,
+    legalConsentReady,
+    blocked,
+    requestConsent,
+    legalConsent,
+    resetLogin,
+  ]);
+
+  function clearDeferredConsent() {
+    if (!deferredConsent.current) return;
+    deferredConsent.current = null;
+    resetLogin();
+    setWaitingForConsent(false);
+  }
+
   const oauthPlacement = oauthButtons?.placement ?? "before-fields";
   const oauthBlock = (
     <AuthMethodActions
@@ -80,10 +127,10 @@ export function LoginForm<TUser extends AuthUser = AuthUser>({
       methodsPending={methodsPending}
       methodsError={methodsError}
       onRetryMethods={onRetryMethods}
-      disabled={blocked || mutation.isPending}
+      disabled={blocked || mutation.isPending || waitingForConsent || (oauthLegalConsent && !legalConsentReady)}
       onBusyChange={setOAuthBusy}
       legalConsent={legalConsent}
-      request={oauthLegalConsent ? legal.request : undefined}
+      request={oauthLegalConsent ? requestConsent : undefined}
     />
   );
   return (
@@ -95,33 +142,35 @@ export function LoginForm<TUser extends AuthUser = AuthUser>({
         try {
           const extension =
             typeof extraPayload === "function" ? extraPayload() : extraPayload;
-          const submit = async (
-            acceptedDocuments: readonly AuthLegalDocument[],
-          ) => {
+          const submit: SubmitWithConsent = async (acceptedDocuments, options) => {
             const result = await mutation.mutateAsync({
               username,
               password,
               extraPayload: {
                 ...extension,
-                ...buildAuthLegalPayload(legalConsent, acceptedDocuments),
+                ...buildAuthLegalPayload(options, acceptedDocuments),
               },
             });
             onSuccess?.(result.user);
           };
           if (requestConsentOnError) {
             try {
-              await submit([]);
+              await submit([], legalConsent);
               return;
             } catch (error) {
-              if (
-                !requestConsentOnError(error) ||
-                !legalConsent?.documents.length
-              )
+              if (!requestConsentOnError(error)) return;
+              if (!canRequestConsent) {
+                if (!legalConsentReady && onConsentRequired) {
+                  deferredConsent.current = submit;
+                  setWaitingForConsent(true);
+                  onConsentRequired();
+                }
                 return;
-              mutation.reset();
+              }
+              resetLogin();
             }
           }
-          await legal.request(submit);
+          await requestConsent((documents) => submit(documents, legalConsent));
         } catch {
           // useLogin exposes submission errors through mutation.error.
         } finally {
@@ -131,11 +180,17 @@ export function LoginForm<TUser extends AuthUser = AuthUser>({
     >
       <Flex col g="3">
         {oauthPlacement === "before-fields" ? oauthBlock : null}
-        <AuthFormError error={mutation.error} fallback={copy.common.error} />
+        <AuthFormError
+          error={waitingForConsent ? undefined : mutation.error}
+          fallback={copy.common.error}
+        />
         <AuthField label={copy.login.username}>
           <AuthTextField
             value={username}
-            onChange={(e) => setUsername(e.target.value)}
+            onChange={(e) => {
+              clearDeferredConsent();
+              setUsername(e.target.value);
+            }}
             autoComplete="username"
             disabled={passwordUnavailable || mutation.isPending}
           />
@@ -143,7 +198,10 @@ export function LoginForm<TUser extends AuthUser = AuthUser>({
         <AuthField label={copy.common.password}>
           <AuthTextField
             value={password}
-            onChange={(e) => setPassword(e.target.value)}
+            onChange={(e) => {
+              clearDeferredConsent();
+              setPassword(e.target.value);
+            }}
             type="password"
             autoComplete="current-password"
             disabled={passwordUnavailable || mutation.isPending}
@@ -165,7 +223,7 @@ export function LoginForm<TUser extends AuthUser = AuthUser>({
         ) : null}
         {oauthPlacement === "after-links" ? oauthBlock : null}
       </Flex>
-      {legal.dialog}
+      {dialog}
     </form>
   );
 }

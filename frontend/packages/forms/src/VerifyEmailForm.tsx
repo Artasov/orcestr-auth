@@ -32,11 +32,16 @@ export function VerifyEmailForm({
           error={confirm.error ?? send.error}
           fallback={copy.common.error}
         />
-        {send.isSuccess && (
+        {send.data?.sent && (
           <Alert tone="success" role="status">
             {email
               ? copy.common.sentTo.replace("{email}", email)
               : copy.verify.sent}
+          </Alert>
+        )}
+        {send.isSuccess && !send.data?.sent && (
+          <Alert tone="danger" role="alert">
+            {copy.verify.sendFailed}
           </Alert>
         )}
         <AuthField label={copy.verify.code}>
@@ -46,6 +51,7 @@ export function VerifyEmailForm({
               setCode(e.target.value.replace(/\D/gu, "").slice(0, 16))
             }
             autoComplete="one-time-code"
+            disabled={busy}
           />
         </AuthField>
         <Button type="submit" size={3} disabled={busy || code.length < 4}>
@@ -58,7 +64,11 @@ export function VerifyEmailForm({
           disabled={busy}
           onClick={() => {
             confirm.reset();
-            send.mutate(undefined, { onSuccess: () => setCode("") });
+            send.mutate(undefined, {
+              onSuccess: ({ sent }) => {
+                if (sent) setCode("");
+              },
+            });
           }}
         >
           {send.isPending ? copy.verify.resending : copy.verify.resend}

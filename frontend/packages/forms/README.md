@@ -190,4 +190,8 @@ An open dialog tracks the exact revision using `id`, `version`, `language` and `
 
 For password sign-in, supply `requestConsentOnError(error)` to check the server first. The form submits the credentials with an empty document list. Return `true` only for the server's missing-consent response after it has verified the credentials. The form opens the dialog and retries that attempt with the accepted revisions. Supply `legalConsent.acceptedDocuments` only for the current account or attempt. The server validates the submitted revisions.
 
+If documents load on demand, pass `legalConsentReady={false}` while they are unavailable and use `onConsentRequired` to start loading after the server challenge. Supply the loaded documents and set `legalConsentReady` to resume the attempt. The host can display loading, failure and retry controls for its document request.
+
+`RegisterForm` accepts `fieldLengths` with `min` and `max` values for the fields your API constrains. It shows localized field errors before asking for consent.
+
 For client-side navigation, pass a `linkComponent` accepting `href` and `children` to `LoginForm` and `RegisterForm`.

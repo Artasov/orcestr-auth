@@ -9,9 +9,11 @@ import { useAuthMessages } from "./i18n.js";
 export function ChangePasswordForm({
   submit,
   pending = false,
+  onCancel,
 }: {
   submit: (payload: { currentPassword: string; newPassword: string }) => void;
   pending?: boolean;
+  onCancel?: () => void;
 }) {
   const copy = useAuthMessages().change;
   const [currentPassword, setCurrentPassword] = useState("");
@@ -37,6 +39,7 @@ export function ChangePasswordForm({
             onChange={(e) => setCurrentPassword(e.target.value)}
             type="password"
             autoComplete="current-password"
+            disabled={pending}
           />
         </AuthField>
         <AuthField label={copy.newPassword}>
@@ -45,6 +48,7 @@ export function ChangePasswordForm({
             onChange={(e) => setNewPassword(e.target.value)}
             type="password"
             autoComplete="new-password"
+            disabled={pending}
           />
         </AuthField>
         <AuthField label={copy.repeatPassword}>
@@ -53,6 +57,7 @@ export function ChangePasswordForm({
             onChange={(e) => setRepeatPassword(e.target.value)}
             type="password"
             autoComplete="new-password"
+            disabled={pending}
           />
         </AuthField>
         {mismatch ? (
@@ -60,9 +65,22 @@ export function ChangePasswordForm({
             {copy.mismatch}
           </Text>
         ) : null}
-        <Button type="submit" size={3} disabled={!ready}>
-          {pending ? copy.submitting : copy.submit}
-        </Button>
+        <Flex col={!onCancel} g="2" j={onCancel ? "e" : undefined}>
+          {onCancel && (
+            <Button
+              type="button"
+              v="soft"
+              tone="neutral"
+              onClick={onCancel}
+              disabled={pending}
+            >
+              {copy.cancel}
+            </Button>
+          )}
+          <Button type="submit" size={3} loading={pending} disabled={!ready}>
+            {pending ? copy.submitting : copy.submit}
+          </Button>
+        </Flex>
       </Flex>
     </form>
   );

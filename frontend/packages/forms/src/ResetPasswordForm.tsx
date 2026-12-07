@@ -57,6 +57,7 @@ export function ResetPasswordForm({
               setCode(e.target.value.replace(/\D/gu, "").slice(0, 16))
             }
             autoComplete="one-time-code"
+            disabled={busy}
           />
         </AuthField>
         <AuthField label={copy.reset.newPassword}>
@@ -65,6 +66,7 @@ export function ResetPasswordForm({
             onChange={(e) => setPassword(e.target.value)}
             type="password"
             autoComplete="new-password"
+            disabled={mutation.isPending}
           />
         </AuthField>
         <Button type="submit" size={3} disabled={!ready}>
