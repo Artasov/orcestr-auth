@@ -1,5 +1,4 @@
 import {
-  formatPayload,
   formatTime,
   formatUrl,
   resolveLogOptions,
@@ -229,28 +228,17 @@ export class AuthClient<TUser extends AuthUser = AuthUser>
   private async fetch(url: string, init: RequestInit): Promise<Response> {
     const method = (init.method ?? "GET").toUpperCase();
     const startedAt = nowMs();
-    this.logSafely(() => this.logRequest(method, url, init.body));
+    this.logSafely(() => this.log(method, url));
 
     try {
       const response = await this.fetcher(url, init);
-      if (this.logging?.enabled) {
-        try {
-          const body = await readResponseBody(response.clone());
-          this.logResponse(
-            method,
-            url,
-            response.status,
-            body,
-            nowMs() - startedAt,
-          );
-        } catch {
-          // Logging must never affect authentication requests.
-        }
-      }
+      this.logSafely(() =>
+        this.log(method, url, response.status, nowMs() - startedAt),
+      );
       return response;
     } catch (error) {
       this.logSafely(() =>
-        this.logNetworkError(method, url, error, nowMs() - startedAt),
+        this.log(method, url, "NETWORK ERROR", nowMs() - startedAt),
       );
       throw error;
     }
@@ -264,68 +252,41 @@ export class AuthClient<TUser extends AuthUser = AuthUser>
     }
   }
 
-  private logRequest(
+  private log(
     method: string,
     url: string,
-    body: BodyInit | null | undefined,
+    status?: number | "NETWORK ERROR",
+    durationMs?: number,
   ): void {
     const logging = this.logging;
     if (!logging?.enabled) return;
+    const isRequest = status === undefined;
+    const failed = status === "NETWORK ERROR" ||
+      (status !== undefined && (status < 200 || status >= 300));
+    const direction = isRequest ? "→" : failed ? "✕" : "←";
+    const color = isRequest
+      ? logging.colors.request
+      : failed ? logging.colors.error : logging.colors.response;
+    const endpoint = (url.split(/[?#]/u, 1)[0] ?? "")
+      .replace(/^((?:https?:)?\/\/)[^/]*@/iu, "$1");
     const time = logging.logRequestsTime
       ? formatTime(logging.timeLocale, logging.timestampFormatter)
       : null;
     const message = [
-      `%c${logging.label} →`,
+      `%c${logging.label} ${direction}`,
       `%c${method}`,
-      `%c${formatUrl(url, undefined, logging)}`,
+      `%c${formatUrl(endpoint, undefined, logging)}`,
     ];
     const args = [
-      style(logging.colors.request),
+      style(color),
       style(logging.colors.method),
       style(logging.colors.url),
     ];
-    if (time) {
-      message.push(`%c[${time}]`);
-      args.push(style(logging.colors.data));
+    if (status !== undefined) {
+      message.push(`%c[${status}]`);
+      args.push(style(color));
     }
-    logging.console.groupCollapsed(message.join(" "), ...args);
-    const payload = normalizeRequestBody(body);
-    if (payload !== undefined) {
-      logging.console.log(
-        "%cRequest data:",
-        style(logging.colors.data),
-        formatPayload(payload, logging),
-      );
-    }
-    logging.console.groupEnd();
-  }
-
-  private logResponse(
-    method: string,
-    url: string,
-    status: number,
-    body: unknown,
-    durationMs: number,
-  ): void {
-    const logging = this.logging;
-    if (!logging?.enabled) return;
-    const failed = status < 200 || status >= 300;
-    const time = logging.logRequestsTime
-      ? formatTime(logging.timeLocale, logging.timestampFormatter)
-      : null;
-    const message = [
-      `%c${logging.label} ${failed ? "✕" : "←"}`,
-      `%c${method}`,
-      `%c${formatUrl(url, undefined, logging)}`,
-      `%c[${status}]`,
-    ];
-    const args = [
-      style(failed ? logging.colors.error : logging.colors.response),
-      style(logging.colors.method),
-      style(logging.colors.url),
-      style(failed ? logging.colors.error : logging.colors.response),
-    ];
-    if (logging.logRequestsDelay) {
+    if (logging.logRequestsDelay && durationMs !== undefined) {
       message.push(`%c[${Math.max(0, Math.round(durationMs))}ms]`);
       args.push(style(logging.colors.data));
     }
@@ -334,68 +295,7 @@ export class AuthClient<TUser extends AuthUser = AuthUser>
       args.push(style(logging.colors.data));
     }
     logging.console.groupCollapsed(message.join(" "), ...args);
-    if (body !== undefined) {
-      logging.console.log(
-        failed ? "%cError response data:" : "%cResponse data:",
-        style(logging.colors.data),
-        formatPayload(body, logging),
-      );
-    }
     logging.console.groupEnd();
-  }
-
-  private logNetworkError(
-    method: string,
-    url: string,
-    error: unknown,
-    durationMs: number,
-  ): void {
-    const logging = this.logging;
-    if (!logging?.enabled) return;
-    const message = [
-      `%c${logging.label} ✕`,
-      `%c${method}`,
-      `%c${formatUrl(url, undefined, logging)}`,
-      "%c[NETWORK ERROR]",
-    ];
-    const args = [
-      style(logging.colors.error),
-      style(logging.colors.method),
-      style(logging.colors.url),
-      style(logging.colors.error),
-    ];
-    if (logging.logRequestsDelay) {
-      message.push(`%c[${Math.max(0, Math.round(durationMs))}ms]`);
-      args.push(style(logging.colors.data));
-    }
-    logging.console.groupCollapsed(message.join(" "), ...args);
-    logging.console.log(
-      "%cError:",
-      style(logging.colors.data),
-      formatPayload(error, logging),
-    );
-    logging.console.groupEnd();
-  }
-}
-
-async function readResponseBody(response: Response): Promise<unknown> {
-  if (response.status === 204) return undefined;
-  const text = await response.text().catch(() => "");
-  if (!text) return undefined;
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return text;
-  }
-}
-
-function normalizeRequestBody(body: BodyInit | null | undefined): unknown {
-  if (!body) return undefined;
-  if (typeof body !== "string") return "[body]";
-  try {
-    return JSON.parse(body) as unknown;
-  } catch {
-    return body;
   }
 }
 

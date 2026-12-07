@@ -17,6 +17,8 @@ export type AuthMessages = {
     noMethods: string;
     loadingMethods: string;
     retry: string;
+    minLength: string;
+    maxLength: string;
   };
   login: {
     username: string;
@@ -48,6 +50,7 @@ export type AuthMessages = {
     resend: string;
     resending: string;
     sent: string;
+    sendFailed: string;
   };
   change: {
     currentPassword: string;
@@ -56,6 +59,7 @@ export type AuthMessages = {
     submit: string;
     submitting: string;
     mismatch: string;
+    cancel: string;
   };
   oauth: {
     signInWith: string;
@@ -90,6 +94,8 @@ export const authMessages: Record<AuthLocale, AuthMessages> = {
       backToLogin: "Back to sign in",
       loadingMethods: "Loading sign-in methods…",
       retry: "Try again",
+      minLength: "Enter at least {count} characters.",
+      maxLength: "Enter no more than {count} characters.",
     },
     login: {
       username: "Email or username",
@@ -123,6 +129,7 @@ export const authMessages: Record<AuthLocale, AuthMessages> = {
       submit: "Confirm email",
       submitting: "Confirming...",
       sent: "Confirmation code sent.",
+      sendFailed: "Could not send the confirmation code. Try again.",
       resend: "Send code again",
       resending: "Sending...",
     },
@@ -133,6 +140,7 @@ export const authMessages: Record<AuthLocale, AuthMessages> = {
       submit: "Change password",
       submitting: "Changing...",
       mismatch: "Passwords do not match.",
+      cancel: "Cancel",
     },
     oauth: {
       startFailed: "Could not start sign-in. Try the provider again.",
@@ -218,6 +226,8 @@ export const authMessages: Record<AuthLocale, AuthMessages> = {
       backToLogin: "Вернуться ко входу",
       loadingMethods: "Загружаем способы входа…",
       retry: "Повторить",
+      minLength: "Введите минимум {count} симв.",
+      maxLength: "Введите не больше {count} симв.",
     },
     login: {
       username: "Email или логин",
@@ -251,6 +261,7 @@ export const authMessages: Record<AuthLocale, AuthMessages> = {
       submit: "Подтвердить email",
       submitting: "Проверяем...",
       sent: "Код подтверждения отправлен.",
+      sendFailed: "Не удалось отправить код подтверждения. Повторите попытку.",
       resend: "Отправить код ещё раз",
       resending: "Отправляем...",
     },
@@ -261,6 +272,7 @@ export const authMessages: Record<AuthLocale, AuthMessages> = {
       submit: "Сменить пароль",
       submitting: "Сохраняем...",
       mismatch: "Пароли не совпадают.",
+      cancel: "Отмена",
     },
     oauth: {
       startFailed:

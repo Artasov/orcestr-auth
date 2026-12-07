@@ -12,7 +12,7 @@ import {
   AuthNavigationLink,
   type AuthNavigationLinkComponent,
 } from "./fields.js";
-import { useAuthMessages } from "./i18n.js";
+import { useAuthMessages, type AuthMessages } from "./i18n.js";
 import {
   buildAuthLegalPayload,
   type AuthLegalConsentOptions,
@@ -21,6 +21,24 @@ import {
 import { type OAuthButtonsOptions } from "./OAuthButtons.js";
 import { AuthMethodActions } from "./AuthMethodActions.js";
 import { type AuthMethodsStatusProps } from "./AuthMethodsStatus.js";
+
+type RegisterFieldLength = { min?: number; max?: number };
+type RegisterFieldLengths = Partial<
+  Record<"username" | "email" | "firstName" | "lastName" | "password", RegisterFieldLength>
+>;
+
+function lengthError(
+  value: string,
+  limits: RegisterFieldLength | undefined,
+  copy: AuthMessages["common"],
+) {
+  if (!value || !limits) return undefined;
+  const length = [...value].length;
+  if (limits.min !== undefined && length < limits.min)
+    return copy.minLength.replace("{count}", String(limits.min));
+  if (limits.max !== undefined && length > limits.max)
+    return copy.maxLength.replace("{count}", String(limits.max));
+}
 
 export function RegisterForm<TUser extends AuthUser = AuthUser>({
   loginHref,
@@ -36,6 +54,7 @@ export function RegisterForm<TUser extends AuthUser = AuthUser>({
   disabled = false,
   oauthButtons,
   legalConsent,
+  fieldLengths,
 }: {
   loginHref?: string;
   extraPayload?: Record<string, unknown> | (() => Record<string, unknown>);
@@ -47,6 +66,7 @@ export function RegisterForm<TUser extends AuthUser = AuthUser>({
   disabled?: boolean;
   oauthButtons?: OAuthButtonsOptions;
   legalConsent?: AuthLegalConsentOptions;
+  fieldLengths?: RegisterFieldLengths;
 } & AuthMethodsStatusProps) {
   const copy = useAuthMessages();
   const [username, setUsername] = useState("");
@@ -60,12 +80,18 @@ export function RegisterForm<TUser extends AuthUser = AuthUser>({
   const submitting = useRef(false);
   const passwordUnavailable = methods?.email_password_allowed === false;
   const blocked = disabled || methodsPending === true || Boolean(methodsError);
+  const usernameError = lengthError(username, fieldLengths?.username, copy.common);
+  const emailError = lengthError(email, fieldLengths?.email, copy.common);
+  const firstNameError = lengthError(firstName, fieldLengths?.firstName, copy.common);
+  const lastNameError = lengthError(lastName, fieldLengths?.lastName, copy.common);
+  const passwordError = lengthError(password, { min: 8, ...fieldLengths?.password }, copy.common);
   const ready =
     !blocked &&
     !passwordUnavailable &&
     !oauthBusy &&
     !mutation.isPending &&
-    Boolean(email.trim() && password.length >= 8);
+    Boolean(email.trim() && password) &&
+    !usernameError && !emailError && !firstNameError && !lastNameError && !passwordError;
   const oauthPlacement = oauthButtons?.placement ?? "before-fields";
   const oauthBlock = (
     <AuthMethodActions
@@ -112,7 +138,7 @@ export function RegisterForm<TUser extends AuthUser = AuthUser>({
       <Flex col g="3">
         {oauthPlacement === "before-fields" ? oauthBlock : null}
         <AuthFormError error={mutation.error} fallback={copy.common.error} />
-        <AuthField label={copy.register.username}>
+        <AuthField label={copy.register.username} error={usernameError}>
           <AuthTextField
             disabled={passwordUnavailable || mutation.isPending}
             value={username}
@@ -120,7 +146,7 @@ export function RegisterForm<TUser extends AuthUser = AuthUser>({
             autoComplete="username"
           />
         </AuthField>
-        <AuthField label={copy.common.email}>
+        <AuthField label={copy.common.email} error={emailError}>
           <AuthTextField
             disabled={passwordUnavailable || mutation.isPending}
             value={email}
@@ -129,7 +155,7 @@ export function RegisterForm<TUser extends AuthUser = AuthUser>({
             autoComplete="email"
           />
         </AuthField>
-        <AuthField label={copy.register.firstName}>
+        <AuthField label={copy.register.firstName} error={firstNameError}>
           <AuthTextField
             disabled={passwordUnavailable || mutation.isPending}
             value={firstName}
@@ -137,7 +163,7 @@ export function RegisterForm<TUser extends AuthUser = AuthUser>({
             autoComplete="given-name"
           />
         </AuthField>
-        <AuthField label={copy.register.lastName}>
+        <AuthField label={copy.register.lastName} error={lastNameError}>
           <AuthTextField
             disabled={passwordUnavailable || mutation.isPending}
             value={lastName}
@@ -145,7 +171,7 @@ export function RegisterForm<TUser extends AuthUser = AuthUser>({
             autoComplete="family-name"
           />
         </AuthField>
-        <AuthField label={copy.common.password}>
+        <AuthField label={copy.common.password} error={passwordError}>
           <AuthTextField
             disabled={passwordUnavailable || mutation.isPending}
             value={password}

@@ -54,8 +54,9 @@ export const auth = new AuthClient({
 const next = safeRedirectPath(searchParams.get('next'), '/overview');
 ```
 
-`logging` accepts `true`, `false`, or `cutie-logs` options. Sensitive fields such as
-passwords and tokens are redacted automatically.
+`logging` accepts `true`, `false`, or `cutie-logs` options. It logs the method,
+endpoint, response status and optional timing. URL parameters, request bodies,
+response bodies and error details are omitted.
 
 Applications own navigation and product-specific fallback targets.
 

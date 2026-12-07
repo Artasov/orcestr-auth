@@ -54,8 +54,9 @@ export const auth = new AuthClient({
 const next = safeRedirectPath(searchParams.get('next'), '/overview');
 ```
 
-`logging` принимает `true`, `false` или настройки `cutie-logs`. Чувствительные поля,
-включая пароли и токены, автоматически скрываются.
+`logging` принимает `true`, `false` или настройки `cutie-logs`. В журнал попадают
+метод, адрес без параметров, статус ответа и время по настройкам. Тела запросов,
+ответов и подробности ошибок пропускаются.
 
 Навигация и product-specific fallback targets остаются в приложении.
 

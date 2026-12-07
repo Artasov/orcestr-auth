@@ -68,11 +68,19 @@ test("a stale callback cannot consume the current OAuth attempt", async (t) => {
   } });
   t.after(() => { delete globalThis.window; });
   const target = "/invite?token=sample";
-  const url = await buildOAuthAuthorizeUrl({provider: "google", clientId: "test", next: target});
-  const state = new URL(url).searchParams.get("state");
+  const url = new URL(await buildOAuthAuthorizeUrl({
+    provider: "google",
+    clientId: "test",
+    next: target,
+    locale: "ru",
+  }));
+  assert.equal(url.searchParams.get("redirect_uri"), "https://app.test/auth/oauth/google/callback");
+  const state = url.searchParams.get("state");
   assert.ok(state);
   assert.equal(consumeOAuthState("google", "previous-attempt"), null);
-  assert.equal(consumeOAuthState("google", state).returnTo, target);
+  const attempt = consumeOAuthState("google", state);
+  assert.equal(attempt.returnTo, target);
+  assert.equal(attempt.locale, "ru");
   assert.ok(consumeOAuthCodeVerifier("google"));
   assert.equal(consumeOAuthState("google", state), null);
 });
@@ -285,27 +293,62 @@ test("structured API errors preserve their code and human-readable message", asy
   });
 });
 
-test("auth request logging redacts sensitive payload fields", async () => {
+test("auth logging records request metadata without credentials or response bodies", async () => {
   const entries = [];
   const output = {
     log: (...args) => entries.push(args),
     error: () => {},
     warn: () => {},
-    groupCollapsed: () => {},
+    groupCollapsed: (...args) => entries.push(args),
     groupEnd: () => {},
   };
+  const user = { id: 1, username: "test-private-user" };
   const client = new AuthClient({
-    routes,
-    logging: { console: output, logRequestsTime: false },
-    fetch: async () =>
-      new Response(JSON.stringify({ user: { id: 1, username: "user" } }), {
-        status: 200,
-      }),
+    routes: { ...routes, login: `${routes.login}?token=test-query-token` },
+    logging: { console: output, logRequestsTime: false, logRequestsDelay: true },
+    fetch: async (url, init) => {
+      if (url === routes.passwordResetRequest) {
+        throw new Error("test-network-error-details");
+      }
+      const payload = JSON.parse(init.body);
+      if (url === routes.oauthCallback("google")) {
+        assert.equal(payload.code, "test-oauth-code");
+        assert.equal(payload.code_verifier, "test-code-verifier");
+        return Response.json({
+          error: {
+            code: "oauth_provider_unavailable",
+            message: "test-error-response-details",
+          },
+        }, { status: 503 });
+      }
+      if (url === routes.emailConfirm) {
+        assert.equal(payload.code, "test-email-code");
+        return Response.json(user);
+      }
+      assert.deepEqual(payload, {
+        username: user.username,
+        password: "test-password",
+        invitation_token: "test-invitation-token",
+      });
+      return Response.json({ user });
+    },
   });
 
-  await client.login("user", "secret");
-  assert.deepEqual(entries.find((entry) => entry[0] === "%cRequest data:")[2], {
-    username: "user",
-    password: "[redacted]",
-  });
+  assert.deepEqual(await client.login(user.username, "test-password", {
+    invitation_token: "test-invitation-token",
+  }), { user });
+  await assert.rejects(client.oauthCallback("google", {
+    code: "test-oauth-code",
+    code_verifier: "test-code-verifier",
+  }));
+  assert.deepEqual(await client.confirmEmail("test-email-code"), user);
+  await assert.rejects(client.requestPasswordReset("test-address@example.invalid"));
+
+  assert.equal(entries.length, 8);
+  assert.match(entries[0][0], /AUTH →.*POST.*\/login/);
+  assert.match(entries[1][0], /AUTH ←.*\[200\].*ms/);
+  assert.match(entries[3][0], /AUTH ✕.*\[503\].*ms/);
+  assert.match(entries[5][0], /AUTH ←.*\/verify\/confirm.*\[200\]/);
+  assert.match(entries[7][0], /AUTH ✕.*\[NETWORK ERROR\]/);
+  assert.doesNotMatch(JSON.stringify(entries), /test-|Request data:|Response data:|Error:/);
 });

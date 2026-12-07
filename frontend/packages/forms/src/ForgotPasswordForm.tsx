@@ -21,9 +21,10 @@ export function ForgotPasswordForm({
     <form
       onSubmit={(event) => {
         event.preventDefault();
-        if (!email.trim() || mutation.isPending) return;
-        mutation.mutate(email.trim(), {
-          onSuccess: () => onCodeRequested?.(email.trim()),
+        const address = email.trim();
+        if (!address || mutation.isPending) return;
+        mutation.mutate(address, {
+          onSuccess: () => onCodeRequested?.(address),
         });
       }}
     >
@@ -40,6 +41,7 @@ export function ForgotPasswordForm({
             onChange={(e) => setEmail(e.target.value)}
             type="email"
             autoComplete="email"
+            disabled={mutation.isPending}
           />
         </AuthField>
         <Button

@@ -34,10 +34,12 @@ const { QueryClient, QueryClientProvider } =
 const { OrcestrUiProvider } = await import("@orcestr/ui");
 const { AuthProvider } = await import("@orcestr/auth-react");
 const {
+  AuthI18nProvider,
   LoginForm,
   RegisterForm,
   OAuthButtons,
   VerifyEmailForm,
+  ForgotPasswordForm,
   ResetPasswordForm,
   ChangePasswordForm,
 } = await import("../packages/forms/dist/index.js");
@@ -295,7 +297,7 @@ test("resend clears the old verification error and identifies the address", asyn
   client.confirmEmail = async () => {
     throw new Error("Old code invalid");
   };
-  client.sendVerificationCode = async () => {};
+  client.sendVerificationCode = async () => ({ sent: true });
   await mount(h(VerifyEmailForm, { email: "example@test.local" }));
   await change(inputs()[0], "123456");
   await click(find("button[type=submit]"));
@@ -370,4 +372,75 @@ test("empty policy explains unavailable sign-in and exposes retry", async () => 
   assert.equal(inputs()[0].disabled, true);
   await click(find("button[type=button]"));
   assert.equal(retried, true);
+});
+
+for (const locale of ["en", "ru"]) {
+  test(`${locale}: an undelivered verification email preserves the entered code and allows retry`, async () => {
+    const deliveries = [false, true];
+    client.sendVerificationCode = async () => ({ sent: deliveries.shift() });
+    await mount(h(AuthI18nProvider, { locale }, h(VerifyEmailForm, { email: "user@test.local" })));
+    await change(inputs()[0], "234567");
+    await click(find("button[type=button]"));
+    await settle();
+    assert.match(find("[role=alert]").textContent, locale === "ru" ? /Не удалось отправить код/ : /Could not send the confirmation code/);
+    assert.doesNotMatch(document.body.textContent, /user@test.local/);
+    assert.equal(inputs()[0].value, "234567");
+    assert.equal(find("button[type=button]").disabled, false);
+
+    await click(find("button[type=button]"));
+    await settle();
+    assert.equal(find("[role=alert]"), null);
+    assert.match(find("[role=status]").textContent, /user@test.local/);
+    assert.equal(inputs()[0].value, "");
+  });
+}
+
+test("password recovery freezes the sent email until a failed request can be retried", async () => {
+  let rejectRequest;
+  const requested = [];
+  let address;
+  client.requestPasswordReset = async (email) => {
+    requested.push(email);
+    if (requested.length === 1) {
+      await new Promise((_, reject) => { rejectRequest = reject; });
+    }
+  };
+  await mount(h(ForgotPasswordForm, { onCodeRequested: (email) => { address = email; } }));
+  await change(inputs()[0], "first@test.local");
+  await click(find("button[type=submit]"));
+  await settle();
+  assert.equal(inputs()[0].disabled, true);
+  assert.equal(address, undefined);
+
+  await act(async () => rejectRequest(new Error("Request failed")));
+  await settle();
+  assert.equal(inputs()[0].disabled, false);
+  assert.equal(inputs()[0].value, "first@test.local");
+  await change(inputs()[0], "retry@test.local");
+  await click(find("button[type=submit]"));
+  await settle();
+  assert.deepEqual(requested, ["first@test.local", "retry@test.local"]);
+  assert.equal(address, "retry@test.local");
+});
+
+test("password recovery freezes the code and password while confirmation is pending", async () => {
+  let finish;
+  let sent;
+  let succeeded = false;
+  client.confirmPasswordReset = async (payload) => {
+    sent = payload;
+    await new Promise((resolve) => { finish = resolve; });
+  };
+  await mount(h(ResetPasswordForm, { email: "user@test.local", onSuccess: () => { succeeded = true; } }));
+  await change(inputs()[0], "234567");
+  await change(inputs()[1], "new-test-password");
+  await click(find("button[type=submit]"));
+  await settle();
+  assert.ok(inputs().every((input) => input.disabled));
+  assert.deepEqual(sent, { email: "user@test.local", code: "234567", password: "new-test-password" });
+  assert.equal(succeeded, false);
+
+  await act(async () => finish());
+  await settle();
+  assert.equal(succeeded, true);
 });

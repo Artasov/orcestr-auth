@@ -11,7 +11,7 @@ import {
   type ComponentType,
 } from "react";
 
-import { useAuthMessages } from "./i18n.js";
+import { type AuthLocale, useAuthMessages } from "./i18n.js";
 
 export type OAuthProviderButtonProps = {
   provider: OAuthProvider;
@@ -43,6 +43,7 @@ export type OAuthButtonsOptions = {
   justify?: FlexProps["j"];
   gap?: FlexProps["g"];
   className?: string;
+  locale?: AuthLocale;
   buttonComponent?: OAuthProviderButtonComponent;
   buttonComponents?: Partial<
     Record<OAuthProvider, OAuthProviderButtonComponent>
@@ -97,6 +98,7 @@ export function OAuthButtons({
   justify,
   gap = "2",
   className,
+  locale,
   buttonComponent,
   buttonComponents,
   authorizeHandler,
@@ -150,6 +152,7 @@ export function OAuthButtons({
           clientId,
           next,
           callbackPayload,
+          locale,
         });
         navigating = true;
       };
@@ -169,6 +172,7 @@ export function OAuthButtons({
       clientIds,
       authorizeHandler,
       next,
+      locale,
       onAuthorize,
       onAuthorizationError,
       finish,

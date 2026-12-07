@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.1 - npm packages
+
+- Log authentication request metadata without credentials, query values or response bodies.
+- Retain the active sign-in attempt while legal documents load and carry the selected language through OAuth.
+- Validate registration fields before asking for consent and keep forms stable while password and email actions are pending.
+
 ## 1.0.0 - Unreleased
 
 - Align the Python package and the four npm packages at 1.0.0. Auth forms use Orcestr UI 1.

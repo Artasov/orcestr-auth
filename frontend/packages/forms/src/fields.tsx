@@ -5,12 +5,14 @@ import { resolveAuthErrorMessage, useAuthMessages } from "./i18n.js";
 
 export function AuthField({
   label,
+  error,
   children,
 }: {
   label: string;
+  error?: ReactNode;
   children: ReactNode;
 }) {
-  return <Field label={label}>{children}</Field>;
+  return <Field label={label} error={error}>{children}</Field>;
 }
 
 export type AuthNavigationLinkProps = { href: string; children: ReactNode };
